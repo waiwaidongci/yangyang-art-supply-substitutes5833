@@ -1,0 +1,310 @@
+[
+  {
+    "action": "register_material",
+    "data": {
+      "spec": "cotton-paper",
+      "category": "paper",
+      "label": "Cotton paper",
+      "properties": {
+        "format": "a-four",
+        "finish": "rough",
+        "archival": "acid-free",
+        "gsm": 300
+      }
+    },
+    "expect": {
+      "spec": "cotton-paper"
+    }
+  },
+  {
+    "action": "register_material",
+    "data": {
+      "spec": "cellulose-paper",
+      "category": "paper",
+      "label": "Cellulose paper",
+      "properties": {
+        "format": "a-four",
+        "finish": "smooth",
+        "archival": "acid-free",
+        "gsm": 270
+      }
+    },
+    "expect": {
+      "spec": "cellulose-paper"
+    }
+  },
+  {
+    "action": "register_material",
+    "data": {
+      "spec": "plain-paper",
+      "category": "paper",
+      "label": "Plain paper",
+      "properties": {
+        "format": "a-four",
+        "finish": "smooth",
+        "archival": "untreated",
+        "gsm": 120
+      }
+    },
+    "expect": {
+      "spec": "plain-paper"
+    }
+  },
+  {
+    "action": "register_material",
+    "data": {
+      "spec": "flat-brush",
+      "category": "brush",
+      "label": "Flat brush",
+      "properties": {
+        "fiber": "synthetic",
+        "shape": "flat",
+        "width-mm": 14
+      }
+    },
+    "expect": {
+      "spec": "flat-brush"
+    }
+  },
+  {
+    "action": "register_supplier",
+    "data": {
+      "supplier": "central",
+      "shipping_cents": 180
+    },
+    "expect": {
+      "supplier": "central",
+      "active": true
+    }
+  },
+  {
+    "action": "register_supplier",
+    "data": {
+      "supplier": "annex",
+      "shipping_cents": 110
+    },
+    "expect": {
+      "supplier": "annex",
+      "active": true
+    }
+  },
+  {
+    "action": "set_inventory",
+    "data": {
+      "offer": "cotton-five",
+      "supplier": "central",
+      "spec": "cotton-paper",
+      "pack_size": 5,
+      "pack_cents": 210,
+      "available": 2
+    },
+    "expect": {
+      "offer": "cotton-five",
+      "revision": 1
+    }
+  },
+  {
+    "action": "set_inventory",
+    "data": {
+      "offer": "cellulose-five",
+      "supplier": "annex",
+      "spec": "cellulose-paper",
+      "pack_size": 5,
+      "pack_cents": 160,
+      "available": 4
+    },
+    "expect": {
+      "offer": "cellulose-five",
+      "revision": 1
+    }
+  },
+  {
+    "action": "set_inventory",
+    "data": {
+      "offer": "brush-two",
+      "supplier": "central",
+      "spec": "flat-brush",
+      "pack_size": 2,
+      "pack_cents": 190,
+      "available": 2
+    },
+    "expect": {
+      "offer": "brush-two",
+      "revision": 1
+    }
+  },
+  {
+    "action": "set_inventory",
+    "data": {
+      "offer": "plain-ten",
+      "supplier": "central",
+      "spec": "plain-paper",
+      "pack_size": 10,
+      "pack_cents": 60,
+      "available": 5
+    },
+    "expect": {
+      "offer": "plain-ten",
+      "revision": 1
+    }
+  },
+  {
+    "action": "save_supply_request",
+    "data": {
+      "request": "studio-orders",
+      "version": 1,
+      "budget_cents": 1000,
+      "supplier_cap": 2,
+      "lines": [
+        {
+          "line": "paper-stock",
+          "category": "paper",
+          "quantity": 10,
+          "max_extra": 0,
+          "must": {
+            "gsm": [
+              250,
+              320
+            ],
+            "archival": [
+              "acid-free"
+            ]
+          },
+          "prefer": {
+            "gsm": [
+              290,
+              310
+            ]
+          }
+        },
+        {
+          "line": "class-brushes",
+          "category": "brush",
+          "quantity": 2,
+          "max_extra": 0,
+          "must": {
+            "fiber": [
+              "synthetic"
+            ],
+            "width-mm": [
+              12,
+              20
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "version": 1,
+      "lines": 2
+    }
+  },
+  {
+    "action": "quote_substitutes",
+    "data": {
+      "request": "studio-orders",
+      "limit": 1
+    },
+    "expect": {
+      "status": "quoted",
+      "version": 1
+    }
+  },
+  {
+    "action": "set_inventory",
+    "data": {
+      "offer": "cotton-five",
+      "supplier": "central",
+      "spec": "cotton-paper",
+      "pack_size": 5,
+      "pack_cents": 210,
+      "available": 0,
+      "expected_revision": 1
+    },
+    "expect": {
+      "available": 0,
+      "revision": 2
+    }
+  },
+  {
+    "action": "save_supply_request",
+    "data": {
+      "request": "studio-orders",
+      "version": 2,
+      "budget_cents": 1000,
+      "supplier_cap": 2,
+      "lines": [
+        {
+          "line": "paper-stock",
+          "category": "paper",
+          "quantity": 10,
+          "max_extra": 0,
+          "must": {
+            "gsm": [
+              250,
+              320
+            ],
+            "archival": [
+              "acid-free"
+            ]
+          },
+          "prefer": {
+            "gsm": [
+              290,
+              310
+            ]
+          }
+        },
+        {
+          "line": "class-brushes",
+          "category": "brush",
+          "quantity": 2,
+          "max_extra": 0,
+          "must": {
+            "fiber": [
+              "synthetic"
+            ],
+            "width-mm": [
+              12,
+              20
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "version": 2
+    }
+  },
+  {
+    "action": "quote_substitutes",
+    "data": {
+      "request": "studio-orders",
+      "limit": 1
+    },
+    "expect": {
+      "status": "quoted",
+      "version": 2
+    }
+  },
+  {
+    "action": "explain_compatibility",
+    "data": {
+      "request": "studio-orders",
+      "line": "paper-stock",
+      "offer": "cotton-five"
+    },
+    "expect": {
+      "offers": [
+        {
+          "offer": "cotton-five",
+          "compatible": false,
+          "blockers": [
+            "out-of-stock"
+          ],
+          "spec": "cotton-paper"
+        }
+      ]
+    }
+  }
+]
