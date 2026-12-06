@@ -106,13 +106,20 @@ def summarize(plan, inventory, shipping_cents):
             "extra_units": sum(item["extra"] for item in plan)}
 
 
+def picks(package):
+    return tuple((line["line"], tuple((pack["offer"], pack["packs"]) for pack in line["packs"]))
+                 for line in package["lines"])
+
+
 def sort_key(package):
-    picks = tuple((line["line"], tuple((pack["offer"], pack["packs"]) for pack in line["packs"]))
-                  for line in package["lines"])
-    return (package["preference_penalty"], package["total_cents"], package["extra_units"], picks)
+    return (package["preference_penalty"], package["total_cents"], package["extra_units"], picks(package))
 
 
-def packages(profile, inventory, limit):
+def cost_key(package):
+    return (package["total_cents"], package["extra_units"], package["preference_penalty"], picks(package))
+
+
+def packages(profile, inventory, limit, key=sort_key):
     search = Search()
     matches = eligible(profile, inventory, search)
     available = {code: offer["available"] for code, offer in inventory.items()}
@@ -151,5 +158,5 @@ def packages(profile, inventory, limit):
             for offer, count in option["takes"]:
                 remaining[offer] += count
 
-    best = nsmallest(limit, product(0, [], available, set(), 0, 0), key=sort_key)
+    best = nsmallest(limit, product(0, [], available, set(), 0, 0), key=key)
     return best, {"searched": search.visited, "uncovered": uncovered, "pruned": dict(search.rejected)}

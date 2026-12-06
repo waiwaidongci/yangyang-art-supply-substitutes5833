@@ -64,3 +64,49 @@ class DurabilityTests(TestCase):
         self.call("reserve_package", reservation="art-class", quote=selected)
         after = self.call("recheck_quote", request_id="same-estimate", quote=selected)
         self.assertEqual(after["state"], "stale")
+
+    def prepare_waiver_quote(self):
+        self.call("set_inventory", offer="cotton-five", supplier="central", spec="cotton-paper",
+                  pack_size=5, pack_cents=210, available=0, expected_revision=1)
+        self.call("save_supply_request", **request(version=2, budget_cents=700))
+        self.call("register_waiver", waiver="paper-relief", request="studio-orders",
+                  relaxed={"paper-stock": ["gsm", "archival"]}, cap_cents=200)
+        return self.call("quote_substitutes", request="studio-orders",
+                         waiver="paper-relief", limit=1)["packages"][0]["quote"]
+
+    def test_revoke_races_reserve_without_double_spending_stock(self):
+        selected = self.prepare_waiver_quote()
+        gate = Barrier(2)
+
+        def revoke():
+            gate.wait(timeout=10)
+            self.call("revoke_waiver", waiver="paper-relief")
+            return "revoked"
+
+        def reserve():
+            gate.wait(timeout=10)
+            try:
+                return self.call("reserve_package", reservation="race-class", quote=selected)["state"]
+            except ServiceError:
+                return "blocked"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda step: step(), (revoke, reserve)))
+        self.assertEqual(outcomes.count("revoked"), 1)
+        self.assertEqual(self.call("read_waiver", waiver="paper-relief")["state"], "revoked")
+        if "reserved" in outcomes:
+            # Reserved first: the goods still ship, and the retry deducts nothing more.
+            details = self.call("inspect_reservation", reservation="race-class")
+            self.assertEqual(details["waiver"], "paper-relief")
+            self.assertEqual(details["state"], "reserved")
+            self.assertEqual(self.call("supplier_stock", supplier="central")["available_packs"], 5)
+            again = self.call("reserve_package", reservation="race-class", quote=selected)
+            self.assertEqual(again["state"], "reserved")
+            self.assertEqual(self.call("supplier_stock", supplier="central")["available_packs"], 5)
+            self.assertEqual(self.call("confirm_reservation", reservation="race-class")["state"], "confirmed")
+        else:
+            # Revoked first: the slip no longer holds goods and nothing was deducted.
+            self.assertEqual(outcomes.count("blocked"), 1)
+            with self.assertRaises(ServiceError):
+                self.call("inspect_reservation", reservation="race-class")
+            self.assertEqual(self.call("supplier_stock", supplier="central")["available_packs"], 7)

@@ -1,11 +1,14 @@
 """Operate the material-substitution catalog, quoting and reservation workflows."""
-from . import catalog, combination, orders, requirements
+import json
+
+from . import catalog, combination, orders, requirements, waivers
 
 
 def configure(db):
     catalog.configure(db)
     requirements.configure(db)
     orders.configure(db)
+    waivers.configure(db)
 
 
 def review_inventory(db, data):
@@ -37,11 +40,86 @@ def insight(db, data):
 def recommend(db, data):
     profile = requirements.read(db, data)
     number = catalog.int_range(data.get("limit", 3), "limit", 1, 8)
+    waiver = None
+    search_profile = profile
+    if data.get("waiver") is not None:
+        # Re-plan under exactly one valid slip; slips are never combined.
+        waiver = waivers.require_usable(db, catalog.key(data.get("waiver"), "waiver"), profile["request"])
+        search_profile = waivers.relaxed_profile(profile, json.loads(waiver["relaxed"]), waiver["cap_cents"])
     inventory = {row["offer"]: row for row in catalog.offers(db)}
-    alternatives, explanations = combination.packages(profile, inventory, number)
+    alternatives, explanations = combination.packages(search_profile, inventory, number)
+    quoted = []
+    for package in alternatives:
+        if waiver is not None:
+            package["waiver"] = waiver["waiver"]
+            package["top_up_cents"] = max(0, package["total_cents"] - profile["budget_cents"])
+        quoted.append(orders.quote(db, profile, package))
     return {"request": profile["request"], "version": profile["version"],
-            "status": "quoted" if alternatives else "no-package",
-            "packages": [orders.quote(db, profile, package) for package in alternatives], **explanations}
+            "status": "quoted" if quoted else "no-package",
+            "packages": quoted, **explanations}
+
+
+def plan_rank(plan):
+    items = tuple((line, field) for line, fields in plan["relaxed"].items() for field in fields)
+    return (plan["top_up_cents"], len(items), plan["total_cents"], items, plan.get("waiver") or "")
+
+
+def cheapest_plan(profile, relaxed, cap_cents, inventory):
+    budget = profile["budget_cents"]
+    found, _ = combination.packages(waivers.relaxed_profile(profile, relaxed, cap_cents),
+                                    inventory, 1, key=combination.cost_key)
+    if not found:
+        return None
+    package = found[0]
+    return {"relaxed": relaxed, "total_cents": package["total_cents"],
+            "top_up_cents": max(0, package["total_cents"] - budget)}
+
+
+def best_relaxation(profile, relaxed, cap_cents, inventory):
+    pool = [(line, field) for line, fields in relaxed.items() for field in fields]
+    best = None
+    for mask in range(1 << len(pool)):
+        subset = {}
+        for index, (line, field) in enumerate(pool):
+            if mask & (1 << index):
+                subset.setdefault(line, []).append(field)
+        plan = cheapest_plan(profile, subset, cap_cents, inventory)
+        if plan is not None and (best is None or plan_rank(plan) < plan_rank(best)):
+            best = plan
+    return best
+
+
+def recommend_relaxation(db, data):
+    profile = requirements.read(db, data)
+    if data.get("waiver") is not None:
+        slips = [waivers.require_usable(db, catalog.key(data.get("waiver"), "waiver"), profile["request"])]
+    else:
+        slips = waivers.active_for_request(db, profile["request"])
+    inventory = {row["offer"]: row for row in catalog.offers(db)}
+    budget = profile["budget_cents"]
+    plans = []
+    baseline = cheapest_plan(profile, {}, 0, inventory)
+    if baseline is not None:
+        plans.append({"waiver": None, "cap_cents": 0, **baseline})
+    considered = []
+    for slip in slips:
+        relaxed = json.loads(slip["relaxed"])
+        plan = best_relaxation(profile, relaxed, slip["cap_cents"], inventory)
+        if plan is None:
+            considered.append({"waiver": slip["waiver"], "cap_cents": slip["cap_cents"], "feasible": False})
+            continue
+        considered.append({"waiver": slip["waiver"], "cap_cents": slip["cap_cents"], "feasible": True,
+                           "relaxed": plan["relaxed"], "top_up_cents": plan["top_up_cents"],
+                           "total_cents": plan["total_cents"]})
+        plans.append({"waiver": slip["waiver"], "cap_cents": slip["cap_cents"], **plan})
+    result = {"request": profile["request"], "version": profile["version"], "considered": considered}
+    if not plans:
+        return {**result, "status": "no-package"}
+    choice = min(plans, key=plan_rank)
+    recommendation = {"waiver": choice["waiver"], "relaxed": choice["relaxed"],
+                      "top_up_cents": choice["top_up_cents"], "total_cents": choice["total_cents"],
+                      "budget_cents": budget, "cap_cents": choice["cap_cents"]}
+    return {**result, "status": "recommended", "recommendation": recommendation}
 
 
 def quote_status(db, data):
@@ -137,6 +215,10 @@ ACTIONS = {
     "supplier_coverage": supplier_matrix,
     "demand_snapshot": demand_snapshot,
     "quote_substitutes": recommend,
+    "recommend_relaxation": recommend_relaxation,
+    "register_waiver": waivers.register,
+    "read_waiver": waivers.read,
+    "revoke_waiver": waivers.revoke,
     "quote_details": quote_detail,
     "recheck_quote": quote_status,
     "reserve_package": orders.reserve,

@@ -3,7 +3,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 
-from . import catalog, requirements
+from . import catalog, requirements, waivers
 
 
 def configure(db):
@@ -62,6 +62,8 @@ def validate(db, quote_record):
     if profile["version"] != quote_record["revision"]:
         raise ValueError("Supply request changed; obtain a new quote")
     package = quote_record["package"]
+    if package.get("waiver") is not None:
+        waivers.require_usable(db, package["waiver"], quote_record["request"])
     quantities, references = counts(package)
     postings = {}
     for offer, quantity in quantities.items():
@@ -127,8 +129,9 @@ def inspect(db, data):
     if order is None:
         raise ValueError("Unknown reservation")
     quote_record = get_quote(db, order["quote"])
+    package = quote_record["package"]
     return {**order, "request": quote_record["request"], "version": quote_record["revision"],
-            "package": quote_record["package"]}
+            "waiver": package.get("waiver"), "package": package}
 
 
 def reservations(db, data):

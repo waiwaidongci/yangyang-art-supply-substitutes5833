@@ -306,5 +306,138 @@
         }
       ]
     }
+  },
+  {
+    "action": "save_supply_request",
+    "data": {
+      "request": "studio-orders",
+      "version": 3,
+      "budget_cents": 700,
+      "supplier_cap": 2,
+      "lines": [
+        {
+          "line": "paper-stock",
+          "category": "paper",
+          "quantity": 10,
+          "max_extra": 0,
+          "must": {
+            "gsm": [
+              250,
+              320
+            ],
+            "archival": [
+              "acid-free"
+            ]
+          },
+          "prefer": {
+            "gsm": [
+              290,
+              310
+            ]
+          }
+        },
+        {
+          "line": "class-brushes",
+          "category": "brush",
+          "quantity": 2,
+          "max_extra": 0,
+          "must": {
+            "fiber": [
+              "synthetic"
+            ],
+            "width-mm": [
+              12,
+              20
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "version": 3
+    }
+  },
+  {
+    "action": "quote_substitutes",
+    "data": {
+      "request": "studio-orders",
+      "limit": 1
+    },
+    "expect": {
+      "status": "no-package",
+      "version": 3
+    }
+  },
+  {
+    "action": "register_waiver",
+    "data": {
+      "waiver": "paper-relief",
+      "request": "studio-orders",
+      "relaxed": {
+        "paper-stock": [
+          "gsm",
+          "archival"
+        ]
+      },
+      "cap_cents": 200
+    },
+    "expect": {
+      "waiver": "paper-relief",
+      "state": "active"
+    }
+  },
+  {
+    "action": "recommend_relaxation",
+    "data": {
+      "request": "studio-orders"
+    },
+    "expect": {
+      "status": "recommended",
+      "recommendation": {
+        "waiver": "paper-relief",
+        "relaxed": {
+          "paper-stock": [
+            "archival",
+            "gsm"
+          ]
+        },
+        "top_up_cents": 0,
+        "total_cents": 430,
+        "budget_cents": 700,
+        "cap_cents": 200
+      }
+    }
+  },
+  {
+    "action": "quote_substitutes",
+    "data": {
+      "request": "studio-orders",
+      "waiver": "paper-relief",
+      "limit": 1
+    },
+    "expect": {
+      "status": "quoted",
+      "version": 3
+    }
+  },
+  {
+    "action": "revoke_waiver",
+    "data": {
+      "waiver": "paper-relief"
+    },
+    "expect": {
+      "waiver": "paper-relief",
+      "state": "revoked"
+    }
+  },
+  {
+    "action": "quote_substitutes",
+    "data": {
+      "request": "studio-orders",
+      "waiver": "paper-relief",
+      "limit": 1
+    },
+    "expect": {},
+    "error": 422
   }
 ]
